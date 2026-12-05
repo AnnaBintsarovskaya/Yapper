@@ -1,6 +1,6 @@
-# Character Chat (local Qwen)
+# Yapper by Anna Littlejohn
 
-Milestone 1: backend + command-line chat. The GUI comes next.
+If you want to run this chatbot on your machine and make your own characters, feel free to do so! Here are the steps to install and run Yapper on your local computer. 
 
 ## 1. Install Ollama and a Qwen model
 
@@ -33,20 +33,40 @@ pip install -r requirements.txt
 ## 3. Run
 
 ```bash
-python -m pytest        # data layer + services, no model needed
-python cli.py           # chat from the terminal
+python main.py          # the desktop app
+python cli.py           # optional: chat from the terminal instead
+python -m pytest        # data layer, services and a headless GUI smoke test (no model needed)
 ```
+
+### Using the app
+
+- **Sidebar:** click a character to open their conversation; **+ New Character** opens the
+  name / description / first message form (Create stays disabled until all three are filled).
+- **Chat:** Enter sends, Shift+Enter adds a new line. While a reply is generating the Send button
+  becomes **Stop**. Text in *asterisks* shows as italics.
+- **Right-click a message:** Copy text, Delete message, or (on the latest character reply) Regenerate.
+- **Menu (top-right, the three dots):** Regenerate last reply (also works as Retry after an error), Edit character,
+  Clear conversation, Delete character.
+- If Ollama isn't running or the model isn't pulled, a red banner at the top tells you what to run.
 
 In the CLI: `/new` to create a character, `/use <name>` to switch, `/history` and `/del <id>`
 to remove messages, `/clear` to reset a conversation.
 
 Data is stored in `~/.character_chat/chat.db` (a single SQLite file).
 
+
+
 ## Project layout
 
 ```
 config.py                  settings (model, context size, DB path)
-cli.py                     terminal front end (temporary, replaced by the GUI)
+main.py                    desktop app entry point
+cli.py                     terminal front end (handy for debugging)
+gui/main_window.py         wires everything together (sending, streaming, regenerate, menus)
+gui/chat_view.py           scrollable message bubbles + right-click menu
+gui/character_panel.py     sidebar list
+gui/new_character_dialog.py  create / edit character form
+gui/workers.py             QThread that streams the reply (never touches the database)
 data/                      SQLite schema + repositories (characters, conversations, messages)
 llm/ollama_client.py       streaming calls to Ollama's /api/chat
 services/prompt_builder.py character -> system prompt, history -> message list
@@ -56,8 +76,9 @@ services/chat_service.py   the chat turn: save, build prompt, stream, save reply
 tests/                     pytest suite using a fake LLM client
 ```
 
-## Next step: the GUI
+## Threading note
 
-`ChatService` is already split into `prepare_turn` (main thread), `stream_reply`
-(worker thread) and `finish_turn` (main thread), so a PySide6 `QThread` worker can call
-only `stream_reply` and emit tokens to the chat view without touching SQLite.
+SQLite is only used on the main (GUI) thread. `ReplyWorker` runs just `ChatService.stream_reply`
+in the background and sends tokens back with Qt signals; the reply is saved on the main thread
+when it completes.
+
